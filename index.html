@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#991b1b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bầu Cua Tết" />
+  <title>Bầu Cua Tôm Cá Online</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --sat: env(safe-area-inset-top);
+      --sab: env(safe-area-inset-bottom);
+      --sal: env(safe-area-inset-left);
+      --sar: env(safe-area-inset-right);
+    }
+
+    body {
+      background: radial-gradient(circle at top, #b91c1c 0%, #7f1d1d 55%, #450a0a 100%);
+      color: #fef3c7;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      min-height: 100dvh;
+      padding-top: max(0.5rem, var(--sat));
+      padding-bottom: max(0.75rem, var(--sab));
+      padding-left: max(0.5rem, var(--sal));
+      padding-right: max(0.5rem, var(--sar));
+    }
+
+    @keyframes bowlShake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      15% { transform: translate(-10px, -6px) rotate(-8deg); }
+      30% { transform: translate(10px, 4px) rotate(8deg); }
+      45% { transform: translate(-8px, 6px) rotate(-6deg); }
+      60% { transform: translate(8px, -6px) rotate(6deg); }
+      75% { transform: translate(-5px, 3px) rotate(-3deg); }
+      90% { transform: translate(5px, -3px) rotate(3deg); }
+    }
+
+    .shaking {
+      animation: bowlShake 0.45s infinite ease-in-out;
+    }
+
+    .tet-card {
+      background: linear-gradient(145deg, #fffbeb 0%, #fde68a 100%);
+      color: #7f1d1d;
+      border: 2px solid #f59e0b;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .tet-card:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .chip-active {
+      transform: scale(1.12);
+      box-shadow: 0 0 0 3px #fef08a, 0 6px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    .gold-border {
+      border: 2px solid #f59e0b;
+    }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <div id="loading-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-red-950/95">
+    <img src="./icon.svg" alt="Bầu Cua" class="w-24 h-24 mb-4 drop-shadow-2xl" />
+    <p class="text-amber-300 font-bold text-lg">Đang kết nối bàn chơi...</p>
+  </div>
+
+  <div id="login-screen" class="hidden fixed inset-0 z-40 flex flex-col items-center justify-center p-6 text-center bg-red-950">
+    <div class="bg-red-900/90 gold-border rounded-3xl p-8 max-w-sm w-full shadow-2xl">
+      <img src="./icon.svg" alt="Bầu Cua Tết" class="w-24 h-24 mx-auto mb-3 drop-shadow-xl" />
+      <h1 class="text-3xl font-black text-amber-300 tracking-wide mb-1">BẦU CUA TẾT</h1>
+      <p class="text-amber-100/80 text-sm mb-8">Sòng bài online realtime dành riêng cho nhóm bạn</p>
+      <button id="btn-login" class="w-full py-3.5 px-4 bg-white text-gray-800 font-bold rounded-2xl shadow-lg flex items-center justify-center gap-3 active:scale-95 transition">
+        <svg class="w-6 h-6" viewBox="0 0 24 24">
+          <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>
+          <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/>
+          <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.1-2 .4-2.8L1.6 6.4C.6 8.1 0 10 0 12s.6 3.9 1.6 5.6l3.7-2.8z"/>
+          <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 19.9 7.4 23 12 23z"/>
+        </svg>
+        Đăng nhập bằng Google
+      </button>
+    </div>
+  </div>
+
+  <div id="blocked-screen" class="hidden fixed inset-0 z-40 flex flex-col items-center justify-center p-6 text-center bg-red-950">
+    <div class="bg-red-900/90 border-2 border-red-400 rounded-3xl p-8 max-w-sm w-full shadow-2xl">
+      <div class="text-6xl mb-3">⛔</div>
+      <h2 class="text-2xl font-black text-red-200 mb-2">Không có quyền truy cập</h2>
+      <p class="text-amber-100/90 text-sm mb-2">Email của bạn chưa được cấp phép vào bàn chơi:</p>
+      <p id="blocked-email" class="font-mono text-amber-300 font-bold text-sm bg-black/30 rounded-lg py-2 px-3 mb-6 break-all"></p>
+      <button id="btn-logout-blocked" class="w-full py-3 bg-amber-500 hover:bg-amber-400 text-red-950 font-black rounded-2xl active:scale-95 transition">
+        Đăng xuất
+      </button>
+    </div>
+  </div>
+
+  <div id="game-screen" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto gap-2.5">
+    <header class="flex items-center justify-between bg-red-950/70 gold-border rounded-2xl px-3 py-2 shadow-lg">
+      <div class="flex items-center gap-2 min-w-0">
+        <img id="user-avatar" src="./icon.svg" alt="" class="w-9 h-9 rounded-full border-2 border-amber-400 object-cover shrink-0" />
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span id="user-name" class="font-bold text-sm truncate text-amber-100">Người chơi</span>
+            <span id="role-badge" class="text-[10px] px-1.5 py-0.5 rounded-full font-black uppercase bg-amber-400 text-red-950 shrink-0">Con</span>
+          </div>
+          <div class="flex items-center gap-1 text-amber-300 font-black text-sm">
+            <span>🪙</span>
+            <span id="user-coins">10.000</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-toggle-host" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-amber-500 text-red-950 active:scale-95 transition">
+          Làm Nhà Cái
+        </button>
+        <button id="btn-logout" title="Đăng xuất" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-red-800/90 text-amber-200 border border-amber-500/40 active:scale-95 transition">
+          Thoát
+        </button>
+      </div>
+    </header>
+
+    <section class="relative bg-red-950/60 gold-border rounded-3xl p-3 flex flex-col items-center justify-center shadow-xl">
+      <div class="w-full flex justify-between items-center text-xs mb-2 px-1">
+        <span id="status-text" class="font-bold text-amber-200 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+          Đang nhận cược...
+        </span>
+        <span id="host-info" class="text-amber-300/90 font-semibold truncate max-w-[160px]">Cái: Chưa có</span>
+      </div>
+
+      <div id="bowl-area" class="relative w-52 h-28 flex items-center justify-center rounded-full bg-gradient-to-b from-amber-100 to-amber-300 border-4 border-amber-600 shadow-inner">
+        <div id="dice-container" class="flex items-center justify-center gap-2">
+          <div class="dice w-12 h-12 rounded-xl bg-white border-2 border-red-700 shadow-md flex items-center justify-center text-3xl">❓</div>
+          <div class="dice w-12 h-12 rounded-xl bg-white border-2 border-red-700 shadow-md flex items-center justify-center text-3xl">❓</div>
+          <div class="dice w-12 h-12 rounded-xl bg-white border-2 border-red-700 shadow-md flex items-center justify-center text-3xl">❓</div>
+        </div>
+
+        <div id="bowl-cover" class="hidden absolute inset-0 rounded-full bg-gradient-to-br from-red-700 via-red-800 to-red-950 border-4 border-amber-400 shadow-2xl flex flex-col items-center justify-center">
+          <span class="text-amber-300 font-black text-sm tracking-widest">LỘC XUÂN</span>
+          <span class="text-2xl mt-0.5">🐉</span>
+        </div>
+      </div>
+
+      <div id="result-banner" class="hidden mt-2 text-sm font-black px-3 py-1 rounded-full bg-black/40 text-amber-300"></div>
+    </section>
+
+    <section id="board-grid" class="grid grid-cols-3 gap-2.5 flex-1"></section>
+
+    <section class="flex items-center justify-center gap-4 py-1">
+      <button data-chip="100" class="chip-btn w-14 h-14 rounded-full bg-blue-600 border-4 border-dashed border-white text-white font-black text-sm shadow-lg transition flex items-center justify-center">100</button>
+      <button data-chip="500" class="chip-btn chip-active w-14 h-14 rounded-full bg-green-600 border-4 border-dashed border-white text-white font-black text-sm shadow-lg transition flex items-center justify-center">500</button>
+      <button data-chip="1000" class="chip-btn w-14 h-14 rounded-full bg-purple-700 border-4 border-dashed border-amber-300 text-amber-200 font-black text-sm shadow-lg transition flex items-center justify-center">1K</button>
+    </section>
+
+    <section id="host-controls" class="hidden grid grid-cols-3 gap-2">
+      <button id="btn-shake" class="py-3 rounded-2xl bg-amber-500 text-red-950 font-black text-sm shadow-lg active:scale-95 transition">🪇 XÓC</button>
+      <button id="btn-reveal" class="py-3 rounded-2xl bg-green-500 text-white font-black text-sm shadow-lg active:scale-95 transition disabled:opacity-40">🥣 MỞ BÁT</button>
+      <button id="btn-new-round" class="py-3 rounded-2xl bg-red-600 border border-amber-400 text-amber-100 font-black text-sm shadow-lg active:scale-95 transition">🔄 VÁN MỚI</button>
+    </section>
+  </div>
+
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-black/85 text-amber-300 text-xs font-bold px-4 py-2 rounded-full shadow-xl whitespace-nowrap"></div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(console.error);
+      });
+    }
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      onSnapshot,
+      collection,
+      getDocs,
+      increment,
+      runTransaction,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCc5JH2LzSmc4IFz-K7iKwpQmbeTXPzzfQ",
+      authDomain: "baucuatomca-game.firebaseapp.com",
+      projectId: "baucuatomca-game",
+      storageBucket: "baucuatomca-game.firebasestorage.app",
+      messagingSenderId: "1032161785523",
+      appId: "1:1032161785523:web:d1ff1151e98e4c989622c6"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    const ROOM_ID = "main-room";
+    const roomRef = doc(db, "rooms", ROOM_ID);
+    const playersCol = collection(db, "rooms", ROOM_ID, "players");
+
+    const MASCOTS = [
+      { id: "bau", name: "Bầu", emoji: "🍐" },
+      { id: "cua", name: "Cua", emoji: "🦀" },
+      { id: "tom", name: "Tôm", emoji: "🦐" },
+      { id: "ca",  name: "Cá",  emoji: "🐟" },
+      { id: "ga",  name: "Gà",  emoji: "🐓" },
+      { id: "nai", name: "Nai", emoji: "🦌" }
+    ];
+
+    const emptyBets = () => ({ bau: 0, cua: 0, tom: 0, ca: 0, ga: 0, nai: 0 });
+
+    let currentUser = null;
+    let selectedChip = 500;
+    let roomState = null;
+    let playerState = null;
+    let unsubRoom = null;
+    let unsubPlayers = null;
+    let lastRoundResultShown = 0;
+    let isSettling = false;
+
+    const $ = (id) => document.getElementById(id);
+    const fmt = (n) => (Number(n) || 0).toLocaleString("vi-VN");
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+
+    function showScreen(name) {
+      ["loading-screen", "login-screen", "blocked-screen", "game-screen"].forEach((id) => {
+        $(id).classList.toggle("hidden", id !== name);
+      });
+    }
+
+    function cleanupListeners() {
+      if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+      if (unsubPlayers) { unsubPlayers(); unsubPlayers = null; }
+    }
+
+    function renderBoard() {
+      const grid = $("board-grid");
+      grid.innerHTML = "";
+      const totalBets = roomState?.totalBets || emptyBets();
+      const myBets = playerState?.bets || emptyBets();
+      const dice = roomState?.dice || [];
+      const isRevealed = roomState?.status === "revealed";
+      const canBet = roomState?.status === "betting" && roomState?.hostUid !== currentUser?.uid;
+
+      MASCOTS.forEach((m) => {
+        const myAmt = myBets[m.id] || 0;
+        const tblAmt = totalBets[m.id] || 0;
+        const hitCount = isRevealed ? dice.filter((d) => d === m.id).length : 0;
+
+        const btn = document.createElement("button");
+        btn.className = `tet-card relative rounded-2xl p-2 flex flex-col items-center justify-between transition ${
+          hitCount > 0 ? "ring-4 ring-green-400 scale-[1.02]" : ""
+        } ${!canBet && roomState?.status !== "betting" ? "opacity-90" : ""}`;
+        btn.disabled = !canBet;
+
+        btn.innerHTML = `
+          <div class="w-full flex justify-between items-center text-[10px] font-bold">
+            <span class="bg-red-900/15 text-red-900 px-1.5 py-0.5 rounded-md">Bàn: ${fmt(tblAmt)}</span>
+            ${hitCount > 0 ? `<span class="bg-green-600 text-white px-1.5 py-0.5 rounded-full">x${hitCount}</span>` : ""}
+          </div>
+          <div class="text-5xl my-1 leading-none">${m.emoji}</div>
+          <div class="font-black text-base tracking-wide">${m.name.toUpperCase()}</div>
+          <div class="w-full mt-1 text-center text-xs font-black rounded-lg py-0.5 ${
+            myAmt > 0 ? "bg-red-700 text-amber-200" : "bg-red-900/10 text-red-900/60"
+          }">
+            ${myAmt > 0 ? `Cược: ${fmt(myAmt)}` : "Chưa đặt"}
+          </div>
+        `;
+
+        btn.addEventListener("click", () => placeBet(m.id));
+        grid.appendChild(btn);
+      });
+    }
+
+    async function placeBet(mascotId) {
+      if (!currentUser || !roomState) return;
+      if (roomState.status !== "betting") return showToast("Đã khóa cược!");
+      if (roomState.hostUid === currentUser.uid) return showToast("Nhà Cái không đặt cược!");
+
+      const playerRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const [pSnap, rSnap] = await Promise.all([tx.get(playerRef), tx.get(roomRef)]);
+          if (!pSnap.exists() || !rSnap.exists()) return;
+
+          const rData = rSnap.data();
+          if (rData.status !== "betting") throw new Error("LOCKED");
+
+          const pData = pSnap.data();
+          if ((pData.coins || 0) < selectedChip) throw new Error("NO_COIN");
+
+          tx.update(playerRef, {
+            coins: increment(-selectedChip),
+            [`bets.${mascotId}`]: increment(selectedChip)
+          });
+
+          tx.update(roomRef, {
+            [`totalBets.${mascotId}`]: increment(selectedChip)
+          });
+        });
+      } catch (err) {
+        if (err.message === "LOCKED") showToast("Đã khóa cược!");
+        else if (err.message === "NO_COIN") showToast("Bạn không đủ xu!");
+        else {
+          console.error(err);
+          showToast("Lỗi đặt cược!");
+        }
+      }
+    }
+
+    function updateUI() {
+      if (!roomState || !currentUser) return;
+
+      const isHost = roomState.hostUid === currentUser.uid;
+      $("user-coins").textContent = fmt(playerState?.coins ?? 10000);
+      $("role-badge").textContent = isHost ? "Nhà Cái" : "Người Chơi";
+      $("role-badge").className = `text-[10px] px-1.5 py-0.5 rounded-full font-black uppercase shrink-0 ${
+        isHost ? "bg-red-500 text-white" : "bg-amber-400 text-red-950"
+      }`;
+
+      $("host-info").textContent = roomState.hostName ? `Cái: ${roomState.hostName}` : "Cái: Chưa có";
+      $("btn-toggle-host").textContent = isHost ? "Nhường Cái" : "Làm Nhà Cái";
+      $("host-controls").classList.toggle("hidden", !isHost);
+
+      const bowlArea = $("bowl-area");
+      const bowlCover = $("bowl-cover");
+      const statusText = $("status-text");
+      const resultBanner = $("result-banner");
+
+      if (roomState.status === "betting") {
+        statusText.innerHTML = `<span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span> Đang nhận cược...`;
+        bowlArea.classList.remove("shaking");
+        bowlCover.classList.add("hidden");
+        resultBanner.classList.add("hidden");
+        $("btn-shake").disabled = false;
+        $("btn-reveal").disabled = true;
+        document.querySelectorAll(".dice").forEach((el) => { el.textContent = "❓"; });
+      } else if (roomState.status === "shaking") {
+        statusText.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span> Đang xóc & Khóa cược!`;
+        bowlArea.classList.add("shaking");
+        bowlCover.classList.remove("hidden");
+        resultBanner.classList.add("hidden");
+        $("btn-shake").disabled = true;
+        $("btn-reveal").disabled = false;
+      } else if (roomState.status === "revealed") {
+        statusText.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-400"></span> Đã mở bát!`;
+        bowlArea.classList.remove("shaking");
+        bowlCover.classList.add("hidden");
+        $("btn-shake").disabled = true;
+        $("btn-reveal").disabled = true;
+
+        const dice = roomState.dice || [];
+        document.querySelectorAll(".dice").forEach((el, i) => {
+          const found = MASCOTS.find((m) => m.id === dice[i]);
+          el.textContent = found ? found.emoji : "❓";
+        });
+
+        if (roomState.roundNumber && roomState.roundNumber !== lastRoundResultShown) {
+          lastRoundResultShown = roomState.roundNumber;
+          const delta = playerState?.lastDelta ?? 0;
+          if (delta > 0) showToast(`🎉 Bạn thắng +${fmt(delta)} xu!`);
+          else if (delta < 0) showToast(`😢 Bạn thua ${fmt(delta)} xu!`);
+        }
+
+        const delta = playerState?.lastDelta ?? 0;
+        if (delta !== 0) {
+          resultBanner.textContent = delta > 0 ? `Ván này: +${fmt(delta)} xu` : `Ván này: ${fmt(delta)} xu`;
+          resultBanner.classList.remove("hidden");
+        }
+      }
+
+      renderBoard();
+    }
+
+    $("btn-login").addEventListener("click", async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (e) {
+        if (e?.code === "auth/popup-blocked" || e?.code === "auth/operation-not-supported-in-this-environment") {
+          await signInWithRedirect(auth, provider);
+        } else {
+          console.error(e);
+          showToast("Đăng nhập thất bại!");
+        }
+      }
+    });
+
+    const handleLogout = async () => {
+      cleanupListeners();
+      await signOut(auth);
+    };
+    $("btn-logout").addEventListener("click", handleLogout);
+    $("btn-logout-blocked").addEventListener("click", handleLogout);
+
+    document.querySelectorAll(".chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedChip = Number(btn.dataset.chip);
+        document.querySelectorAll(".chip-btn").forEach((b) => b.classList.remove("chip-active"));
+        btn.classList.add("chip-active");
+      });
+    });
+
+    $("btn-toggle-host").addEventListener("click", async () => {
+      if (!currentUser || !roomState) return;
+      const isHost = roomState.hostUid === currentUser.uid;
+      if (roomState.status !== "betting") return showToast("Chỉ đổi Cái khi đang nhận cược!");
+
+      await updateDoc(roomRef, {
+        hostUid: isHost ? null : currentUser.uid,
+        hostName: isHost ? null : (currentUser.displayName || currentUser.email)
+      });
+    });
+
+    $("btn-shake").addEventListener("click", async () => {
+      if (roomState?.hostUid !== currentUser?.uid) return;
+      await updateDoc(roomRef, { status: "shaking" });
+    });
+
+    $("btn-reveal").addEventListener("click", async () => {
+      if (roomState?.hostUid !== currentUser?.uid || isSettling) return;
+      isSettling = true;
+
+      try {
+        const dice = [
+          MASCOTS[Math.floor(Math.random() * 6)].id,
+          MASCOTS[Math.floor(Math.random() * 6)].id,
+          MASCOTS[Math.floor(Math.random() * 6)].id
+        ];
+
+        const snap = await getDocs(playersCol);
+        let hostNetDelta = 0;
+        const playerDeltas = [];
+
+        snap.forEach((docSnap) => {
+          const uid = docSnap.id;
+          const pData = docSnap.data();
+          if (uid === currentUser.uid) return;
+
+          const bets = pData.bets || {};
+          let totalBet = 0;
+          let totalPayout = 0;
+
+          MASCOTS.forEach((m) => {
+            const bet = Number(bets[m.id]) || 0;
+            if (bet > 0) {
+              totalBet += bet;
+              const hits = dice.filter((d) => d === m.id).length;
+              if (hits > 0) totalPayout += bet + bet * hits;
+            }
+          });
+
+          const netDelta = totalPayout - totalBet;
+          hostNetDelta -= netDelta;
+          playerDeltas.push({ uid, totalPayout, netDelta });
+        });
+
+        await Promise.all(
+          playerDeltas.map(({ uid, totalPayout, netDelta }) =>
+            runTransaction(db, async (tx) => {
+              const ref = doc(db, "rooms", ROOM_ID, "players", uid);
+              const s = await tx.get(ref);
+              if (!s.exists()) return;
+              tx.update(ref, {
+                coins: (Number(s.data().coins) || 0) + totalPayout,
+                lastDelta: netDelta
+              });
+            })
+          )
+        );
+
+        await runTransaction(db, async (tx) => {
+          const hostRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
+          const s = await tx.get(hostRef);
+          if (!s.exists()) return;
+          tx.update(hostRef, {
+            coins: (Number(s.data().coins) || 0) + hostNetDelta,
+            lastDelta: hostNetDelta
+          });
+        });
+
+        await updateDoc(roomRef, {
+          status: "revealed",
+          dice,
+          roundNumber: (roomState.roundNumber || 0) + 1
+        });
+      } finally {
+        isSettling = false;
+      }
+    });
+
+    $("btn-new-round").addEventListener("click", async () => {
+      if (roomState?.hostUid !== currentUser?.uid) return;
+
+      const snap = await getDocs(playersCol);
+      const resets = [];
+      snap.forEach((docSnap) => {
+        resets.push(
+          updateDoc(doc(db, "rooms", ROOM_ID, "players", docSnap.id), {
+            bets: emptyBets(),
+            lastDelta: 0
+          })
+        );
+      });
+
+      resets.push(
+        updateDoc(roomRef, {
+          status: "betting",
+          dice: [],
+          totalBets: emptyBets()
+        })
+      );
+
+      await Promise.all(resets);
+    });
+
+    async function initGame(user) {
+      cleanupListeners();
+
+      const rSnap = await getDoc(roomRef);
+      if (!rSnap.exists()) {
+        await setDoc(roomRef, {
+          status: "betting",
+          hostUid: null,
+          hostName: null,
+          dice: [],
+          roundNumber: 0,
+          totalBets: emptyBets(),
+          createdAt: serverTimestamp()
+        });
+      }
+
+      const playerRef = doc(db, "rooms", ROOM_ID, "players", user.uid);
+      const pSnap = await getDoc(playerRef);
+      if (!pSnap.exists()) {
+        await setDoc(playerRef, {
+          name: user.displayName || user.email,
+          email: user.email,
+          photoURL: user.photoURL || "",
+          coins: 10000,
+          bets: emptyBets(),
+          lastDelta: 0,
+          joinedAt: serverTimestamp()
+        });
+      }
+
+      $("user-name").textContent = user.displayName || user.email;
+      $("user-avatar").src = user.photoURL || "./icon.svg";
+
+      unsubRoom = onSnapshot(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        roomState = snap.data();
+        updateUI();
+      });
+
+      unsubPlayers = onSnapshot(playersCol, (snap) => {
+        const found = snap.docs.find((d) => d.id === user.uid);
+        playerState = found ? found.data() : null;
+        updateUI();
+      });
+
+      showScreen("game-screen");
+    }
+
+    getRedirectResult(auth).catch(console.error);
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        cleanupListeners();
+        currentUser = null;
+        showScreen("login-screen");
+        return;
+      }
+
+      currentUser = user;
+      showScreen("loading-screen");
+
+      try {
+        const normalizedEmail = (user.email || "").toLowerCase();
+        const allowDoc = await getDoc(doc(db, "allowed_users", normalizedEmail));
+        if (!allowDoc.exists()) {
+          $("blocked-email").textContent = user.email;
+          showScreen("blocked-screen");
+          return;
+        }
+        await initGame(user);
+      } catch (err) {
+        console.error("Lỗi kiểm tra quyền:", err);
+        $("blocked-email").textContent = user.email;
+        showScreen("blocked-screen");
+      }
+    });
+  </script>
+</body>
+</html>
