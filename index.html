@@ -133,13 +133,18 @@
       </div>
     </header>
 
+    <div id="host-notice-banner" class="hidden bg-amber-400/95 text-red-950 font-black text-xs px-3 py-2 rounded-2xl shadow-lg flex items-center justify-between gap-2">
+      <span id="host-notice-text"></span>
+      <button id="btn-dismiss-notice" class="px-2 py-0.5 rounded-lg bg-red-950 text-amber-200 text-[11px] shrink-0">OK</button>
+    </div>
+
     <section class="relative bg-red-950/60 gold-border rounded-3xl p-3 flex flex-col items-center justify-center shadow-xl">
       <div class="w-full flex justify-between items-center text-xs mb-2 px-1">
         <span id="status-text" class="font-bold text-amber-200 flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
           Đang nhận cược...
         </span>
-        <span id="host-info" class="text-amber-300/90 font-semibold truncate max-w-[160px]">Cái: Chưa có</span>
+        <span id="host-info" class="text-amber-300/90 font-semibold truncate max-w-[190px]">Cái: Chưa có</span>
       </div>
 
       <div id="bowl-area" class="relative w-52 h-28 flex items-center justify-center rounded-full bg-gradient-to-b from-amber-100 to-amber-300 border-4 border-amber-600 shadow-inner">
@@ -171,6 +176,22 @@
       <button id="btn-reveal" class="py-3 rounded-2xl bg-green-500 text-white font-black text-sm shadow-lg active:scale-95 transition disabled:opacity-40">🥣 MỞ BÁT</button>
       <button id="btn-new-round" class="py-3 rounded-2xl bg-red-600 border border-amber-400 text-amber-100 font-black text-sm shadow-lg active:scale-95 transition">🔄 VÁN MỚI</button>
     </section>
+  </div>
+
+  <div id="host-join-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-5 bg-black/75">
+    <div class="bg-red-950 gold-border rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl">
+      <div class="text-4xl mb-2">👑</div>
+      <h3 class="text-xl font-black text-amber-300 mb-1">Bàn đang có Nhà Cái</h3>
+      <p id="host-join-desc" class="text-sm text-amber-100/90 mb-5"></p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btn-join-table" class="py-3 rounded-2xl bg-green-500 text-white font-black text-sm active:scale-95 transition">
+          Vào bàn chơi
+        </button>
+        <button id="btn-stay-watch" class="py-3 rounded-2xl bg-red-800 border border-amber-400/50 text-amber-200 font-black text-sm active:scale-95 transition">
+          Xem trước
+        </button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-black/85 text-amber-300 text-xs font-bold px-4 py-2 rounded-full shadow-xl whitespace-nowrap"></div>
@@ -237,6 +258,21 @@
     ];
 
     const emptyBets = () => ({ bau: 0, cua: 0, tom: 0, ca: 0, ga: 0, nai: 0 });
+    const sumBets = (betsObj) => MASCOTS.reduce((acc, m) => acc + (Number(betsObj?.[m.id]) || 0), 0);
+
+    const roomDefaults = () => ({
+      status: "betting",
+      hostUid: null,
+      hostName: null,
+      hostCoins: 0,
+      previousHostName: null,
+      hostDroppedReason: null,
+      hostNotice: null,
+      hostNoticeAt: 0,
+      dice: [],
+      roundNumber: 0,
+      totalBets: emptyBets()
+    });
 
     let currentUser = null;
     let selectedChip = 500;
@@ -246,6 +282,8 @@
     let unsubPlayers = null;
     let lastRoundResultShown = 0;
     let isSettling = false;
+    let acknowledgedHostUid = null;
+    let lastNoticeAtShown = 0;
 
     const $ = (id) => document.getElementById(id);
     const fmt = (n) => (Number(n) || 0).toLocaleString("vi-VN");
@@ -276,7 +314,7 @@
       const myBets = playerState?.bets || emptyBets();
       const dice = roomState?.dice || [];
       const isRevealed = roomState?.status === "revealed";
-      const canBet = roomState?.status === "betting" && roomState?.hostUid !== currentUser?.uid;
+      const canBet = roomState?.status === "betting" && Boolean(roomState?.hostUid) && roomState?.hostUid !== currentUser?.uid;
 
       MASCOTS.forEach((m) => {
         const myAmt = myBets[m.id] || 0;
@@ -311,20 +349,36 @@
     async function placeBet(mascotId) {
       if (!currentUser || !roomState) return;
       if (roomState.status !== "betting") return showToast("Đã khóa cược!");
+      if (!roomState.hostUid) return showToast("Chưa có Nhà Cái, hãy bấm Làm Nhà Cái!");
       if (roomState.hostUid === currentUser.uid) return showToast("Nhà Cái không đặt cược!");
 
       const playerRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
+      const hostRef = doc(db, "rooms", ROOM_ID, "players", roomState.hostUid);
 
       try {
         await runTransaction(db, async (tx) => {
-          const [pSnap, rSnap] = await Promise.all([tx.get(playerRef), tx.get(roomRef)]);
+          const [pSnap, rSnap, hSnap] = await Promise.all([
+            tx.get(playerRef),
+            tx.get(roomRef),
+            tx.get(hostRef)
+          ]);
           if (!pSnap.exists() || !rSnap.exists()) return;
 
           const rData = rSnap.data();
           if (rData.status !== "betting") throw new Error("LOCKED");
+          if (!rData.hostUid || rData.hostUid === currentUser.uid) throw new Error("NO_HOST");
 
           const pData = pSnap.data();
-          if ((pData.coins || 0) < selectedChip) throw new Error("NO_COIN");
+          if ((Number(pData.coins) || 0) < selectedChip) throw new Error("NO_COIN");
+
+          const hostCoins = hSnap.exists()
+            ? (Number(hSnap.data().coins) || 0)
+            : (Number(rData.hostCoins) || 0);
+
+          const currentTotalBet = sumBets(rData.totalBets);
+          if (hostCoins <= 0 || currentTotalBet + selectedChip > hostCoins) {
+            throw new Error("CAP_EXCEEDED");
+          }
 
           tx.update(playerRef, {
             coins: increment(-selectedChip),
@@ -332,16 +386,40 @@
           });
 
           tx.update(roomRef, {
+            hostCoins,
             [`totalBets.${mascotId}`]: increment(selectedChip)
           });
         });
       } catch (err) {
         if (err.message === "LOCKED") showToast("Đã khóa cược!");
+        else if (err.message === "NO_HOST") showToast("Chưa có Nhà Cái!");
         else if (err.message === "NO_COIN") showToast("Bạn không đủ xu!");
+        else if (err.message === "CAP_EXCEEDED") showToast("Tổng cược đã chạm vốn Nhà Cái!");
         else {
           console.error(err);
           showToast("Lỗi đặt cược!");
         }
+      }
+    }
+
+    function syncHostPromptAndNotice() {
+      if (!roomState || !currentUser) return;
+
+      const noticeBanner = $("host-notice-banner");
+      if (roomState.hostNotice && (Number(roomState.hostNoticeAt) || 0) > lastNoticeAtShown) {
+        $("host-notice-text").textContent = roomState.hostNotice;
+        noticeBanner.classList.remove("hidden");
+      }
+
+      const modal = $("host-join-modal");
+      const hasOtherHost = Boolean(roomState.hostUid) && roomState.hostUid !== currentUser.uid;
+      if (hasOtherHost && acknowledgedHostUid !== roomState.hostUid) {
+        const hostCapital = fmt(roomState.hostCoins ?? 0);
+        $("host-join-desc").textContent =
+          `Người chơi ${roomState.hostName || "ẩn danh"} đang làm Nhà Cái (Vốn: ${hostCapital} xu). Bạn có muốn tham gia bàn chơi này không?`;
+        modal.classList.remove("hidden");
+      } else {
+        modal.classList.add("hidden");
       }
     }
 
@@ -355,7 +433,8 @@
         isHost ? "bg-red-500 text-white" : "bg-amber-400 text-red-950"
       }`;
 
-      $("host-info").textContent = roomState.hostName ? `Cái: ${roomState.hostName}` : "Cái: Chưa có";
+      const capText = roomState.hostUid ? ` (${fmt(roomState.hostCoins ?? 0)} xu)` : "";
+      $("host-info").textContent = roomState.hostName ? `Cái: ${roomState.hostName}${capText}` : "Cái: Chưa có";
       $("btn-toggle-host").textContent = isHost ? "Nhường Cái" : "Làm Nhà Cái";
       $("host-controls").classList.toggle("hidden", !isHost);
 
@@ -406,8 +485,25 @@
         }
       }
 
+      syncHostPromptAndNotice();
       renderBoard();
     }
+
+    $("btn-dismiss-notice").addEventListener("click", () => {
+      lastNoticeAtShown = Number(roomState?.hostNoticeAt) || Date.now();
+      $("host-notice-banner").classList.add("hidden");
+    });
+
+    $("btn-join-table").addEventListener("click", () => {
+      acknowledgedHostUid = roomState?.hostUid || null;
+      $("host-join-modal").classList.add("hidden");
+      showToast("Đã vào bàn chơi!");
+    });
+
+    $("btn-stay-watch").addEventListener("click", () => {
+      acknowledgedHostUid = roomState?.hostUid || null;
+      $("host-join-modal").classList.add("hidden");
+    });
 
     $("btn-login").addEventListener("click", async () => {
       try {
@@ -442,10 +538,25 @@
       const isHost = roomState.hostUid === currentUser.uid;
       if (roomState.status !== "betting") return showToast("Chỉ đổi Cái khi đang nhận cược!");
 
-      await updateDoc(roomRef, {
-        hostUid: isHost ? null : currentUser.uid,
-        hostName: isHost ? null : (currentUser.displayName || currentUser.email)
-      });
+      if (isHost) {
+        await updateDoc(roomRef, {
+          hostUid: null,
+          hostName: null,
+          hostCoins: 0,
+          previousHostName: currentUser.displayName || currentUser.email,
+          hostDroppedReason: "VOLUNTARY",
+          hostNotice: `${currentUser.displayName || currentUser.email} đã nhường Cái.`,
+          hostNoticeAt: Date.now()
+        });
+      } else {
+        const myCoins = Number(playerState?.coins) || 0;
+        await updateDoc(roomRef, {
+          hostUid: currentUser.uid,
+          hostName: currentUser.displayName || currentUser.email,
+          hostCoins: myCoins,
+          hostDroppedReason: null
+        });
+      }
     });
 
     $("btn-shake").addEventListener("click", async () => {
@@ -505,12 +616,14 @@
           )
         );
 
+        let finalHostCoins = 0;
         await runTransaction(db, async (tx) => {
           const hostRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
           const s = await tx.get(hostRef);
           if (!s.exists()) return;
+          finalHostCoins = (Number(s.data().coins) || 0) + hostNetDelta;
           tx.update(hostRef, {
-            coins: (Number(s.data().coins) || 0) + hostNetDelta,
+            coins: finalHostCoins,
             lastDelta: hostNetDelta
           });
         });
@@ -518,6 +631,7 @@
         await updateDoc(roomRef, {
           status: "revealed",
           dice,
+          hostCoins: finalHostCoins,
           roundNumber: (roomState.roundNumber || 0) + 1
         });
       } finally {
@@ -553,17 +667,19 @@
     async function initGame(user) {
       cleanupListeners();
 
+      const defaults = roomDefaults();
       const rSnap = await getDoc(roomRef);
       if (!rSnap.exists()) {
-        await setDoc(roomRef, {
-          status: "betting",
-          hostUid: null,
-          hostName: null,
-          dice: [],
-          roundNumber: 0,
-          totalBets: emptyBets(),
-          createdAt: serverTimestamp()
+        await setDoc(roomRef, { ...defaults, createdAt: serverTimestamp() });
+      } else {
+        const data = rSnap.data();
+        const missing = {};
+        Object.keys(defaults).forEach((k) => {
+          if (data[k] === undefined) missing[k] = defaults[k];
         });
+        if (Object.keys(missing).length > 0) {
+          await setDoc(roomRef, missing, { merge: true });
+        }
       }
 
       const playerRef = doc(db, "rooms", ROOM_ID, "players", user.uid);
@@ -571,7 +687,7 @@
       if (!pSnap.exists()) {
         await setDoc(playerRef, {
           name: user.displayName || user.email,
-          email: user.email,
+          email: (user.email || "").toLowerCase(),
           photoURL: user.photoURL || "",
           coins: 10000,
           bets: emptyBets(),
@@ -585,7 +701,12 @@
 
       unsubRoom = onSnapshot(roomRef, (snap) => {
         if (!snap.exists()) return;
-        roomState = snap.data();
+        const data = snap.data();
+        roomState = {
+          ...roomDefaults(),
+          ...data,
+          totalBets: { ...emptyBets(), ...(data.totalBets || {}) }
+        };
         updateUI();
       });
 
