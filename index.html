@@ -116,9 +116,12 @@
             <span id="user-name" class="font-bold text-sm truncate text-amber-100">Người chơi</span>
             <span id="role-badge" class="text-[10px] px-1.5 py-0.5 rounded-full font-black uppercase bg-amber-400 text-red-950 shrink-0">Con</span>
           </div>
-          <div class="flex items-center gap-1 text-amber-300 font-black text-sm">
+          <div class="flex items-center gap-1.5 text-amber-300 font-black text-sm">
             <span>🪙</span>
             <span id="user-coins">10.000</span>
+            <button id="btn-request-topup" class="hidden ml-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-400 text-red-950 font-black active:scale-95 transition">
+              Xin cấp lại 10.000 xu
+            </button>
           </div>
         </div>
       </div>
@@ -136,6 +139,13 @@
     <div id="host-notice-banner" class="hidden bg-amber-400/95 text-red-950 font-black text-xs px-3 py-2 rounded-2xl shadow-lg flex items-center justify-between gap-2">
       <span id="host-notice-text"></span>
       <button id="btn-dismiss-notice" class="px-2 py-0.5 rounded-lg bg-red-950 text-amber-200 text-[11px] shrink-0">OK</button>
+    </div>
+
+    <div id="claim-host-bar" class="hidden bg-emerald-500/20 border border-emerald-400 rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+      <span class="text-xs font-bold text-amber-200">Bàn đang trống Cái (tối thiểu 5.000 xu).</span>
+      <button id="btn-claim-host" class="text-xs font-black px-3 py-1.5 rounded-xl bg-emerald-400 text-red-950 active:scale-95 transition shrink-0">
+        Muốn làm cái
+      </button>
     </div>
 
     <section class="relative bg-red-950/60 gold-border rounded-3xl p-3 flex flex-col items-center justify-center shadow-xl">
@@ -245,6 +255,9 @@
     provider.setCustomParameters({ prompt: "select_account" });
 
     const ROOM_ID = "main-room";
+    const MIN_HOST_COINS = 5000;
+    const TOPUP_COOLDOWN_MS = 10 * 60 * 1000;
+
     const roomRef = doc(db, "rooms", ROOM_ID);
     const playersCol = collection(db, "rooms", ROOM_ID, "players");
 
@@ -282,8 +295,10 @@
     let unsubPlayers = null;
     let lastRoundResultShown = 0;
     let isSettling = false;
+    let isClaimingHost = false;
     let acknowledgedHostUid = null;
     let lastNoticeAtShown = 0;
+    let lastTopupSentAt = 0;
 
     const $ = (id) => document.getElementById(id);
     const fmt = (n) => (Number(n) || 0).toLocaleString("vi-VN");
@@ -293,7 +308,7 @@
       t.textContent = msg;
       t.classList.remove("hidden");
       clearTimeout(showToast._timer);
-      showToast._timer = setTimeout(() => t.classList.add("hidden"), 2500);
+      showToast._timer = setTimeout(() => t.classList.add("hidden"), 2800);
     }
 
     function showScreen(name) {
@@ -349,7 +364,7 @@
     async function placeBet(mascotId) {
       if (!currentUser || !roomState) return;
       if (roomState.status !== "betting") return showToast("Đã khóa cược!");
-      if (!roomState.hostUid) return showToast("Chưa có Nhà Cái, hãy bấm Làm Nhà Cái!");
+      if (!roomState.hostUid) return showToast("Chưa có Nhà Cái, hãy bấm Muốn làm cái!");
       if (roomState.hostUid === currentUser.uid) return showToast("Nhà Cái không đặt cược!");
 
       const playerRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
@@ -402,6 +417,47 @@
       }
     }
 
+    async function claimHostRole() {
+      if (!currentUser || !roomState || isClaimingHost) return;
+      if (roomState.status !== "betting") return showToast("Chỉ nhận Cái khi đang nhận cược!");
+
+      const myCoins = Number(playerState?.coins) || 0;
+      if (myCoins < MIN_HOST_COINS) {
+        return showToast(`Cần tối thiểu ${fmt(MIN_HOST_COINS)} xu để làm Nhà Cái!`);
+      }
+
+      isClaimingHost = true;
+      const playerRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const [rSnap, pSnap] = await Promise.all([tx.get(roomRef), tx.get(playerRef)]);
+          if (!rSnap.exists() || !pSnap.exists()) return;
+
+          const rData = rSnap.data();
+          const pData = pSnap.data();
+          if (rData.status !== "betting") throw new Error("NOT_BETTING");
+          if (rData.hostUid && rData.hostUid !== currentUser.uid) throw new Error("HOST_TAKEN");
+          if ((Number(pData.coins) || 0) < MIN_HOST_COINS) throw new Error("LOW_COINS");
+
+          tx.update(roomRef, {
+            hostUid: currentUser.uid,
+            hostName: currentUser.displayName || currentUser.email,
+            hostCoins: Number(pData.coins) || 0,
+            hostDroppedReason: null
+          });
+        });
+        showToast("Bạn đã trở thành Nhà Cái!");
+      } catch (err) {
+        if (err.message === "HOST_TAKEN") showToast("Đã có người nhận Cái trước bạn!");
+        else if (err.message === "LOW_COINS") showToast(`Không đủ ${fmt(MIN_HOST_COINS)} xu để làm Cái!`);
+        else if (err.message === "NOT_BETTING") showToast("Không thể đổi Cái lúc này!");
+        else console.error(err);
+      } finally {
+        isClaimingHost = false;
+      }
+    }
+
     function syncHostPromptAndNotice() {
       if (!roomState || !currentUser) return;
 
@@ -426,8 +482,13 @@
     function updateUI() {
       if (!roomState || !currentUser) return;
 
+      const myCoins = Number(playerState?.coins ?? 10000);
       const isHost = roomState.hostUid === currentUser.uid;
-      $("user-coins").textContent = fmt(playerState?.coins ?? 10000);
+      const canClaimHost = !roomState.hostUid && roomState.status === "betting" && myCoins >= MIN_HOST_COINS;
+
+      $("user-coins").textContent = fmt(myCoins);
+      $("btn-request-topup").classList.toggle("hidden", myCoins >= 1000);
+
       $("role-badge").textContent = isHost ? "Nhà Cái" : "Người Chơi";
       $("role-badge").className = `text-[10px] px-1.5 py-0.5 rounded-full font-black uppercase shrink-0 ${
         isHost ? "bg-red-500 text-white" : "bg-amber-400 text-red-950"
@@ -435,7 +496,23 @@
 
       const capText = roomState.hostUid ? ` (${fmt(roomState.hostCoins ?? 0)} xu)` : "";
       $("host-info").textContent = roomState.hostName ? `Cái: ${roomState.hostName}${capText}` : "Cái: Chưa có";
-      $("btn-toggle-host").textContent = isHost ? "Nhường Cái" : "Làm Nhà Cái";
+
+      const toggleBtn = $("btn-toggle-host");
+      if (isHost) {
+        toggleBtn.textContent = "Nhường Cái";
+        toggleBtn.disabled = false;
+        toggleBtn.classList.remove("opacity-40");
+      } else if (roomState.hostUid) {
+        toggleBtn.textContent = "Đã có Cái";
+        toggleBtn.disabled = true;
+        toggleBtn.classList.add("opacity-40");
+      } else {
+        toggleBtn.textContent = "Làm Nhà Cái";
+        toggleBtn.disabled = myCoins < MIN_HOST_COINS;
+        toggleBtn.classList.toggle("opacity-40", myCoins < MIN_HOST_COINS);
+      }
+
+      $("claim-host-bar").classList.toggle("hidden", !canClaimHost);
       $("host-controls").classList.toggle("hidden", !isHost);
 
       const bowlArea = $("bowl-area");
@@ -489,6 +566,34 @@
       renderBoard();
     }
 
+    $("btn-request-topup").addEventListener("click", async () => {
+      if (!currentUser) return;
+      const now = Date.now();
+      if (now - lastTopupSentAt < TOPUP_COOLDOWN_MS) {
+        const remainMin = Math.ceil((TOPUP_COOLDOWN_MS - (now - lastTopupSentAt)) / 60000);
+        return showToast(`Vui lòng đợi ~${remainMin} phút trước khi xin lại!`);
+      }
+
+      try {
+        const res = await fetch("/api/topup-request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uid: currentUser.uid,
+            email: currentUser.email,
+            name: currentUser.displayName || currentUser.email,
+            coins: Number(playerState?.coins) || 0
+          })
+        });
+        if (!res.ok) throw new Error("TOPUP_FAIL");
+        lastTopupSentAt = now;
+        showToast("Đã gửi yêu cầu cấp 10.000 xu qua Telegram!");
+      } catch (e) {
+        console.error(e);
+        showToast("Không gửi được yêu cầu (kiểm tra Telegram env trên Vercel)!");
+      }
+    });
+
     $("btn-dismiss-notice").addEventListener("click", () => {
       lastNoticeAtShown = Number(roomState?.hostNoticeAt) || Date.now();
       $("host-notice-banner").classList.add("hidden");
@@ -505,6 +610,8 @@
       $("host-join-modal").classList.add("hidden");
     });
 
+    $("btn-claim-host").addEventListener("click", claimHostRole);
+
     $("btn-login").addEventListener("click", async () => {
       try {
         await signInWithPopup(auth, provider);
@@ -518,6 +625,7 @@
       }
     });
 
+    // Thoát không xóa hostUid để Nhà Cái vẫn bị quyết toán nếu đang giữa ván
     const handleLogout = async () => {
       cleanupListeners();
       await signOut(auth);
@@ -539,23 +647,18 @@
       if (roomState.status !== "betting") return showToast("Chỉ đổi Cái khi đang nhận cược!");
 
       if (isHost) {
+        const name = currentUser.displayName || currentUser.email;
         await updateDoc(roomRef, {
           hostUid: null,
           hostName: null,
           hostCoins: 0,
-          previousHostName: currentUser.displayName || currentUser.email,
+          previousHostName: name,
           hostDroppedReason: "VOLUNTARY",
-          hostNotice: `${currentUser.displayName || currentUser.email} đã nhường Cái.`,
+          hostNotice: `${name} đã nhường Cái.`,
           hostNoticeAt: Date.now()
         });
       } else {
-        const myCoins = Number(playerState?.coins) || 0;
-        await updateDoc(roomRef, {
-          hostUid: currentUser.uid,
-          hostName: currentUser.displayName || currentUser.email,
-          hostCoins: myCoins,
-          hostDroppedReason: null
-        });
+        await claimHostRole();
       }
     });
 
@@ -565,7 +668,8 @@
     });
 
     $("btn-reveal").addEventListener("click", async () => {
-      if (roomState?.hostUid !== currentUser?.uid || isSettling) return;
+      const hostUid = roomState?.hostUid;
+      if (!hostUid || hostUid !== currentUser?.uid || isSettling) return;
       isSettling = true;
 
       try {
@@ -577,12 +681,16 @@
 
         const snap = await getDocs(playersCol);
         let hostNetDelta = 0;
+        let hostName = roomState.hostName || currentUser.displayName || currentUser.email;
         const playerDeltas = [];
 
         snap.forEach((docSnap) => {
           const uid = docSnap.id;
           const pData = docSnap.data();
-          if (uid === currentUser.uid) return;
+          if (uid === hostUid) {
+            hostName = pData.name || hostName;
+            return;
+          }
 
           const bets = pData.bets || {};
           let totalBet = 0;
@@ -618,7 +726,7 @@
 
         let finalHostCoins = 0;
         await runTransaction(db, async (tx) => {
-          const hostRef = doc(db, "rooms", ROOM_ID, "players", currentUser.uid);
+          const hostRef = doc(db, "rooms", ROOM_ID, "players", hostUid);
           const s = await tx.get(hostRef);
           if (!s.exists()) return;
           finalHostCoins = (Number(s.data().coins) || 0) + hostNetDelta;
@@ -628,11 +736,22 @@
           });
         });
 
+        const hostBelowMin = finalHostCoins < MIN_HOST_COINS;
+        const now = Date.now();
+
         await updateDoc(roomRef, {
           status: "revealed",
           dice,
-          hostCoins: finalHostCoins,
-          roundNumber: (roomState.roundNumber || 0) + 1
+          roundNumber: (roomState.roundNumber || 0) + 1,
+          hostCoins: hostBelowMin ? 0 : finalHostCoins,
+          hostUid: hostBelowMin ? null : hostUid,
+          hostName: hostBelowMin ? null : hostName,
+          previousHostName: hostBelowMin ? hostName : roomState.previousHostName,
+          hostDroppedReason: hostBelowMin ? "LOW_COINS" : null,
+          hostNotice: hostBelowMin
+            ? `Vì nhà cái ${hostName} không còn đủ số tiền tối thiểu nên sẽ thay đổi nhà cái.`
+            : roomState.hostNotice,
+          hostNoticeAt: hostBelowMin ? now : roomState.hostNoticeAt
         });
       } finally {
         isSettling = false;
